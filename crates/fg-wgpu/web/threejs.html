@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html><head>
+<meta charset="utf-8">
+<title>Three.js Graph</title>
+<style>body{margin:0;background:#000;overflow:hidden}</style>
+</head><body>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+
+// Generate random graph (200 nodes, ~400 edges)
+const N = 200, E = 400;
+const nodes = [];
+for (let i = 0; i < N; i++) {
+  nodes.push({
+    x: (Math.random() - 0.5) * 200,
+    y: (Math.random() - 0.5) * 200,
+    z: (Math.random() - 0.5) * 200,
+  });
+}
+const edges = [];
+for (let i = 0; i < E; i++) {
+  edges.push({ source: Math.floor(Math.random() * N), target: Math.floor(Math.random() * N) });
+}
+
+// Scene
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(60, innerWidth/innerHeight, 0.1, 5000);
+camera.position.set(0, 0, 300);
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth, innerHeight);
+renderer.setPixelRatio(devicePixelRatio);
+document.body.appendChild(renderer.domElement);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+
+// Glow sprite texture
+const c = document.createElement('canvas');
+c.width = 64; c.height = 64;
+const ctx = c.getContext('2d');
+const grad = ctx.createRadialGradient(32,32,0, 32,32,32);
+grad.addColorStop(0, 'rgba(100,180,255,1)');
+grad.addColorStop(0.3, 'rgba(0,100,255,0.6)');
+grad.addColorStop(1, 'rgba(0,20,80,0)');
+ctx.fillStyle = grad;
+ctx.fillRect(0,0,64,64);
+const tex = new THREE.CanvasTexture(c);
+
+// Nodes
+const pos = new Float32Array(N * 3);
+nodes.forEach((n, i) => { pos[i*3]=n.x; pos[i*3+1]=n.y; pos[i*3+2]=n.z; });
+const nodeGeo = new THREE.BufferGeometry();
+nodeGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+scene.add(new THREE.Points(nodeGeo, new THREE.PointsMaterial({
+  size: 4, map: tex, blending: THREE.AdditiveBlending,
+  depthWrite: false, transparent: true, color: 0x0066ff,
+})));
+
+// Edges
+const ep = [];
+edges.forEach(e => {
+  const s=nodes[e.source], t=nodes[e.target];
+  ep.push(s.x,s.y,s.z, t.x,t.y,t.z);
+});
+const edgeGeo = new THREE.BufferGeometry();
+edgeGeo.setAttribute('position', new THREE.Float32BufferAttribute(ep, 3));
+scene.add(new THREE.LineSegments(edgeGeo, new THREE.LineBasicMaterial({
+  color: 0x1133aa, transparent: true, opacity: 0.08,
+  blending: THREE.AdditiveBlending, depthWrite: false,
+})));
+
+window.addEventListener('resize', () => {
+  camera.aspect = innerWidth/innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+(function animate() {
+  requestAnimationFrame(animate);
+  controls.update();
+  renderer.render(scene, camera);
+})();
+</script>
+</body></html>

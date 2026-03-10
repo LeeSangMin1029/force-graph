@@ -1,0 +1,6 @@
+/target/
+*.exe
+*.pdb
+.v-hnsw-code.db/
+crates/fg-wgpu/web/pkg/
+hnsw-model2vec.html

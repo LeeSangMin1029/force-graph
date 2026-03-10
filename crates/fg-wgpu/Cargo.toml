@@ -1,0 +1,40 @@
+[package]
+name = "fg-wgpu"
+description = "wgpu-based 3D graph renderer"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[[bin]]
+name = "fg-view"
+path = "src/main.rs"
+
+[dependencies]
+fg-core = { path = "../fg-core" }
+wgpu = "25"
+winit = "0.30"
+glam = "0.29"
+bytemuck = { version = "1", features = ["derive"] }
+log = "0.4"
+serde_json = "1"
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+pollster = "0.4"
+env_logger = "0.11"
+tiny_http = "0.12"
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+web-sys = { version = "0.3", features = [
+    "Window", "Document", "HtmlCanvasElement", "Element", "Performance",
+    "DomTokenList",
+] }
+console_log = "0.2"
+console_error_panic_hook = "0.1"
+
+[lints]
+workspace = true

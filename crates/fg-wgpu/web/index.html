@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<title>Force Graph 3D</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#0a0e1a;overflow:hidden;font-family:'Segoe UI',system-ui,sans-serif;color:#c0d8f0}
+
+/* ── Picker ── */
+#picker{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;z-index:200}
+.picker-card{background:rgba(10,20,40,.95);border:1px solid rgba(0,150,255,.2);
+  border-radius:16px;padding:48px;width:520px;text-align:center}
+.picker-card h1{color:#00ccff;font-size:26px;margin-bottom:8px;
+  text-shadow:0 0 24px rgba(0,180,255,.4);font-weight:300;letter-spacing:2px}
+.picker-card .sub{color:#456;font-size:13px;margin-bottom:28px}
+.input-row{display:flex;gap:8px;margin-bottom:12px}
+.input-row input{flex:1;background:rgba(0,20,40,.8);border:1px solid rgba(0,150,255,.25);
+  border-radius:8px;padding:12px 16px;color:#acd;font-size:14px;outline:none;
+  font-family:'Cascadia Code','Fira Code',monospace}
+.input-row input:focus{border-color:#00aaff;box-shadow:0 0 16px rgba(0,150,255,.15)}
+.input-row input::placeholder{color:#345}
+.btn{background:rgba(0,150,255,.12);border:1px solid rgba(0,150,255,.35);border-radius:8px;
+  padding:12px 28px;color:#00ccff;font-size:14px;cursor:pointer;transition:all .2s}
+.btn:hover{background:rgba(0,150,255,.25);border-color:#00ccff;box-shadow:0 0 12px rgba(0,180,255,.2)}
+.btn:active{transform:scale(.97)}
+.recent{margin-top:20px;text-align:left}
+.recent h3{color:#345;font-size:11px;text-transform:uppercase;letter-spacing:1px;margin-bottom:8px}
+.recent-item{display:flex;align-items:center;gap:8px;padding:8px 12px;color:#6a8;font-size:13px;
+  cursor:pointer;border-radius:6px;transition:background .15s;
+  font-family:'Cascadia Code','Fira Code',monospace}
+.recent-item:hover{background:rgba(0,150,255,.08);color:#0cf}
+.drop-hint{margin-top:20px;padding:16px;border:1px dashed rgba(0,150,255,.15);border-radius:8px;
+  color:#345;font-size:12px}
+.error-msg{margin-top:12px;color:#f55;font-size:13px;display:none}
+
+/* ── Loading overlay ── */
+#loading{position:fixed;inset:0;z-index:250;background:#0a0e1a;
+  align-items:center;justify-content:center;flex-direction:column;gap:16px;display:none}
+#loading.visible{display:flex}
+#loading .spinner{width:40px;height:40px;border:2px solid rgba(0,150,255,.15);
+  border-top-color:#00ccff;border-radius:50%;animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+#loading .msg{color:#5af;font-size:14px}
+
+/* ── Canvas ── */
+canvas#graph{width:100vw;height:100vh;display:none;position:fixed;inset:0}
+canvas#graph.visible{display:block}
+
+/* ── Header bar ── */
+#header{position:fixed;top:0;left:0;right:0;z-index:100;height:44px;
+  background:rgba(5,10,25,.88);border-bottom:1px solid rgba(0,150,255,.12);
+  display:none;align-items:center;padding:0 16px;gap:12px;backdrop-filter:blur(6px)}
+#header.visible{display:flex}
+#header .proj-name{color:#5af;font-size:13px;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  font-family:'Cascadia Code','Fira Code',monospace}
+#header .btn-sm{background:none;border:1px solid rgba(0,150,255,.25);border-radius:6px;
+  padding:5px 14px;color:#7ab;font-size:12px;cursor:pointer;white-space:nowrap}
+#header .btn-sm:hover{color:#0cf;border-color:#0cf}
+#header .node-count{color:#345;font-size:11px}
+
+/* ── Sidebar ── */
+#sidebar{position:fixed;top:44px;right:-340px;width:320px;height:calc(100vh - 44px);z-index:150;
+  background:rgba(5,10,25,.92);border-left:1px solid rgba(0,150,255,.15);
+  padding:20px;overflow-y:auto;transition:right .25s ease;
+  color:#c0d8f0;font-size:13px;backdrop-filter:blur(8px)}
+#sidebar.visible{right:0}
+#sidebar h3{color:#00ccff;font-size:16px;margin:0 0 14px;word-break:break-all;
+  text-shadow:0 0 12px rgba(0,180,255,.3);font-weight:500}
+#sidebar .meta{margin:5px 0;color:#6a8;font-size:12px;display:flex;align-items:center;gap:6px}
+#sidebar .fn-header{margin:18px 0 8px;color:#5af;font-size:13px;font-weight:600;
+  border-bottom:1px solid rgba(0,150,255,.12);padding-bottom:5px;
+  display:flex;justify-content:space-between}
+#sidebar .fn-header .count{color:#345;font-weight:400}
+#sidebar .fn-list{list-style:none;padding:0;margin:0}
+#sidebar .fn-list li{padding:4px 8px;color:#8bc;font-size:12px;
+  font-family:'Cascadia Code','Fira Code',monospace;
+  border-bottom:1px solid rgba(255,255,255,.02);border-radius:3px}
+#sidebar .fn-list li:hover{background:rgba(0,150,255,.06);color:#0ef}
+
+/* ── Info overlay ── */
+#info{position:fixed;bottom:12px;left:12px;z-index:100;color:rgba(120,200,255,.5);
+  font-size:11px;display:none}
+#info.visible{display:block}
+
+/* ── Tooltip ── */
+#tooltip{position:fixed;display:none;pointer-events:none;z-index:300;
+  background:rgba(0,20,40,.9);border:1px solid rgba(0,150,255,.3);
+  border-radius:4px;padding:4px 8px;color:#5af;font-size:12px;
+  font-family:'Cascadia Code','Fira Code',monospace;white-space:nowrap}
+
+/* ── Search ── */
+.search-input{background:rgba(0,20,40,.8);border:1px solid rgba(0,150,255,.25);
+  border-radius:6px;padding:5px 12px;color:#acd;font-size:12px;outline:none;width:160px;
+  font-family:'Cascadia Code','Fira Code',monospace}
+.search-input:focus{border-color:#00aaff;width:240px;transition:width .2s}
+.search-results{position:fixed;top:44px;z-index:200;background:rgba(5,10,25,.95);
+  border:1px solid rgba(0,150,255,.15);border-radius:0 0 8px 8px;max-height:320px;
+  overflow-y:auto;display:none}
+.search-results.visible{display:block}
+.search-item{padding:6px 12px;color:#8bc;font-size:12px;cursor:pointer;
+  border-bottom:1px solid rgba(255,255,255,.03)}
+.search-item:hover{background:rgba(0,150,255,.1);color:#0cf}
+.search-item .file{color:#456;font-size:10px;margin-left:8px}
+
+/* ── Color control panel ── */
+#colorPanel{position:fixed;bottom:12px;right:12px;z-index:200;background:rgba(5,10,25,.92);
+  border:1px solid rgba(0,150,255,.2);border-radius:8px;padding:12px 16px;display:none;
+  font-size:11px;backdrop-filter:blur(6px)}
+#colorPanel.visible{display:block}
+#colorPanel label{display:flex;align-items:center;gap:8px;margin:4px 0;color:#7ab}
+#colorPanel input[type=range]{width:100px;accent-color:#0066ff}
+#colorPanel .val{color:#5af;width:32px;text-align:right;font-family:monospace}
+#colorPanel .title{color:#0cf;font-size:12px;margin-bottom:8px;font-weight:600}
+</style>
+</head>
+<body>
+
+<!-- Project picker -->
+<div id="picker" style="display:none">
+  <div class="picker-card">
+    <h1>Force Graph 3D</h1>
+    <p class="sub">Code call-graph visualization powered by wgpu</p>
+    <div class="input-row">
+      <input type="text" id="projectPath" placeholder="C:\path\to\project" autofocus>
+      <button class="btn" id="loadBtn">Load</button>
+    </div>
+    <div class="error-msg" id="errorMsg"></div>
+    <div class="recent" id="recentList"></div>
+  </div>
+</div>
+
+<!-- Loading overlay -->
+<div id="loading">
+  <div class="spinner"></div>
+  <div class="msg" id="loadMsg">Loading...</div>
+</div>
+
+<!-- Graph canvas -->
+<canvas id="graph"></canvas>
+
+<!-- Header bar -->
+<div id="header">
+  <span class="proj-name" id="projName"></span>
+  <span class="node-count" id="nodeCount"></span>
+  <button class="btn-sm" id="btnToggleMode">Function View</button>
+  <input type="text" id="searchInput" class="search-input" placeholder="Search nodes...">
+  <div id="searchResults" class="search-results"></div>
+  <button class="btn-sm" id="btnFilter">All Code</button>
+  <button class="btn-sm" id="btnReindex">Re-index</button>
+  <button class="btn-sm" id="btnNewTab">+ New Project</button>
+</div>
+
+<!-- Sidebar -->
+<div id="sidebar"></div>
+
+<!-- Info -->
+<div id="info"></div>
+
+<!-- Tooltip -->
+<div id="tooltip"></div>
+
+<!-- Color control panel -->
+<div id="colorPanel">
+  <div class="title">Node Color</div>
+  <label>R <input type="range" id="slR" min="0" max="255" value="204"> <span class="val" id="valR">204</span></label>
+  <label>G <input type="range" id="slG" min="0" max="255" value="217"> <span class="val" id="valG">217</span></label>
+  <label>B <input type="range" id="slB" min="0" max="255" value="255"> <span class="val" id="valB">255</span></label>
+  <label>Alpha <input type="range" id="slA" min="0" max="100" value="100"> <span class="val" id="valA">1.00</span></label>
+</div>
+
+<script type="module">
+import init, { start_ready, set_node_color } from './pkg/fg_wgpu.js';
+
+// ── DOM refs ──
+const picker    = document.getElementById('picker');
+const loading   = document.getElementById('loading');
+const loadMsg   = document.getElementById('loadMsg');
+const header    = document.getElementById('header');
+const projName  = document.getElementById('projName');
+const nodeCount = document.getElementById('nodeCount');
+const info      = document.getElementById('info');
+const canvas    = document.getElementById('graph');
+const pathInput = document.getElementById('projectPath');
+const errorMsg  = document.getElementById('errorMsg');
+
+// ── URL is the single source of truth ──
+// /                         → picker mode
+// /?project=/path           → viewer mode (module, default)
+// /?project=/path&mode=function → viewer mode (function level)
+const params = new URLSearchParams(window.location.search);
+const projectParam = params.get('project');
+const graphMode = params.get('mode') || 'module';
+const graphFilter = params.get('filter') || 'all';
+const MODE = projectParam ? 'viewer' : 'picker';
+
+// ── Recent projects (localStorage) ──
+function getRecent() {
+  try { return JSON.parse(localStorage.getItem('fg-recent') || '[]'); } catch { return []; }
+}
+function addRecent(path) {
+  let list = getRecent().filter(p => p !== path);
+  list.unshift(path);
+  if (list.length > 8) list = list.slice(0, 8);
+  localStorage.setItem('fg-recent', JSON.stringify(list));
+}
+function renderRecent() {
+  const el = document.getElementById('recentList');
+  const list = getRecent();
+  if (!list.length) { el.innerHTML = ''; return; }
+  el.innerHTML = '<h3>Recent Projects</h3>' +
+    list.map(p => {
+      const display = p.replace(/\\/g, '/').split('/').pop() || p;
+      return `<div class="recent-item" data-path="${p.replace(/"/g,'&quot;')}">
+        <span>&#128194;</span><span title="${p.replace(/"/g,'&quot;')}">${display}</span></div>`;
+    }).join('');
+  el.querySelectorAll('.recent-item').forEach(item => {
+    item.addEventListener('click', () => navigateToProject(item.dataset.path));
+  });
+}
+
+function showError(msg) {
+  errorMsg.textContent = msg;
+  errorMsg.style.display = 'block';
+  setTimeout(() => { errorMsg.style.display = 'none'; }, 5000);
+}
+
+// ── Navigation helpers ──
+function navigateToProject(path) {
+  // Normal navigation so browser back button works.
+  window.location.href = '/?project=' + encodeURIComponent(path);
+}
+
+function navigateToPicker() {
+  window.location.href = '/';
+}
+
+// ── Fetch graph from API ──
+async function fetchGraph(path, reindex, mode, filter) {
+  let url = '/api/graph?path=' + encodeURIComponent(path);
+  if (reindex) url += '&reindex=1';
+  if (mode === 'function') url += '&mode=function';
+  if (filter && filter !== 'all') url += '&filter=' + filter;
+  const res = await fetch(url);
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ error: 'Server error' }));
+    throw new Error(err.error || 'Failed to load graph');
+  }
+  return res.text();
+}
+
+// ── Launch WASM viewer ──
+async function launchViewer(graphJson) {
+  loadMsg.textContent = 'Initializing WebGPU...';
+  await init();
+
+  const graphData = JSON.parse(graphJson);
+  const dirName = projectParam.replace(/\\/g, '/').split('/').pop() || projectParam;
+  projName.textContent = dirName;
+  projName.title = projectParam;
+  nodeCount.textContent = `${graphData.nodes?.length || 0} nodes · ${graphData.edges?.length || 0} edges`;
+  info.textContent = dirName + ' — click a node to inspect';
+
+  canvas.classList.add('visible');
+  header.classList.add('visible');
+  info.classList.add('visible');
+  loading.classList.remove('visible');
+
+  // ── Node search setup ──
+  setupNodeSearch(graphData);
+
+  try {
+    start_ready(graphJson);
+  } catch (e) {
+    if (!e.message?.includes('Using exceptions for control flow')) throw e;
+  }
+
+  // Show color panel and wire up sliders
+  document.getElementById('colorPanel').classList.add('visible');
+  const slR = document.getElementById('slR'), valR = document.getElementById('valR');
+  const slG = document.getElementById('slG'), valG = document.getElementById('valG');
+  const slB = document.getElementById('slB'), valB = document.getElementById('valB');
+  const slA = document.getElementById('slA'), valA = document.getElementById('valA');
+  function applyColor() {
+    const r = slR.value / 255, g = slG.value / 255, b = slB.value / 255, a = slA.value / 100;
+    valR.textContent = slR.value; valG.textContent = slG.value; valB.textContent = slB.value;
+    valA.textContent = a.toFixed(2);
+    set_node_color(r, g, b, a);
+  }
+  slR.addEventListener('input', applyColor);
+  slG.addEventListener('input', applyColor);
+  slB.addEventListener('input', applyColor);
+  slA.addEventListener('input', applyColor);
+}
+
+// ══════════════════════════════════════════════════════
+// PICKER MODE
+// ══════════════════════════════════════════════════════
+if (MODE === 'picker') {
+  loading.classList.remove('visible');
+  picker.style.display = 'flex';
+  renderRecent();
+
+  document.getElementById('loadBtn').addEventListener('click', () => {
+    const path = pathInput.value.trim();
+    if (path) navigateToProject(path);
+  });
+
+  pathInput.addEventListener('keydown', e => {
+    if (e.key === 'Enter') {
+      const path = pathInput.value.trim();
+      if (path) navigateToProject(path);
+    }
+  });
+
+}
+
+// ══════════════════════════════════════════════════════
+// VIEWER MODE
+// ══════════════════════════════════════════════════════
+if (MODE === 'viewer') {
+  loading.classList.add('visible');
+
+  // Header buttons.
+  function buildUrl(opts = {}) {
+    const mode = opts.mode || graphMode;
+    const filter = opts.filter || graphFilter;
+    let url = '/?project=' + encodeURIComponent(projectParam);
+    if (mode === 'function') url += '&mode=function';
+    if (filter !== 'all') url += '&filter=' + filter;
+    return url;
+  }
+
+  const toggleBtn = document.getElementById('btnToggleMode');
+  toggleBtn.textContent = graphMode === 'function' ? 'Module View' : 'Function View';
+  toggleBtn.addEventListener('click', () => {
+    const newMode = graphMode === 'function' ? 'module' : 'function';
+    window.location.href = buildUrl({ mode: newMode });
+  });
+
+  const filterBtn = document.getElementById('btnFilter');
+  const filterLabels = { all: 'All Code', code: 'Code Only', test: 'Tests Only' };
+  filterBtn.textContent = filterLabels[graphFilter] || 'All Code';
+  filterBtn.addEventListener('click', () => {
+    const cycle = { all: 'code', code: 'test', test: 'all' };
+    const newFilter = cycle[graphFilter] || 'all';
+    window.location.href = buildUrl({ filter: newFilter });
+  });
+
+  document.getElementById('btnNewTab').addEventListener('click', () => {
+    window.open('/', '_blank');
+  });
+  document.getElementById('btnReindex').addEventListener('click', async () => {
+    loading.classList.add('visible');
+    loadMsg.textContent = 'Re-indexing...';
+    try {
+      const graphJson = await fetchGraph(projectParam, true, graphMode, graphFilter);
+      sessionStorage.setItem('fg-reindex-data', graphJson);
+      window.location.reload();
+    } catch (e) {
+      loading.classList.remove('visible');
+      alert('Error: ' + e.message);
+    }
+  });
+
+  (async () => {
+    try {
+      let graphJson;
+
+      // Check for re-index data (page reloaded after re-index).
+      const reindexData = sessionStorage.getItem('fg-reindex-data');
+      if (reindexData) {
+        sessionStorage.removeItem('fg-reindex-data');
+        graphJson = reindexData;
+      }
+      // Normal project — fetch from API.
+      else {
+        loadMsg.textContent = 'Loading graph...';
+        addRecent(projectParam);
+        graphJson = await fetchGraph(projectParam, false, graphMode, graphFilter);
+      }
+
+      await launchViewer(graphJson);
+
+    } catch (e) {
+      loading.classList.remove('visible');
+      picker.style.display = 'flex';
+      renderRecent();
+      showError(e.message);
+    }
+  })();
+}
+
+// ── Node search ──
+function setupNodeSearch(graphData) {
+  const searchInput = document.getElementById('searchInput');
+  const searchResults = document.getElementById('searchResults');
+  const sidebar = document.getElementById('sidebar');
+  if (!searchInput || !searchResults || !graphData.nodes) return;
+
+  searchInput.addEventListener('input', () => {
+    const query = searchInput.value.trim().toLowerCase();
+    if (!query) {
+      searchResults.classList.remove('visible');
+      searchResults.innerHTML = '';
+      return;
+    }
+    const matches = graphData.nodes
+      .filter(n => n.name && n.name.toLowerCase().includes(query))
+      .slice(0, 8);
+    if (!matches.length) {
+      searchResults.classList.remove('visible');
+      searchResults.innerHTML = '';
+      return;
+    }
+    searchResults.innerHTML = matches.map(n => {
+      const file = n.meta?.file || '';
+      return `<div class="search-item" data-name="${(n.name||'').replace(/"/g,'&quot;')}">`
+        + `<span>${n.name}</span><span class="file">${file}</span></div>`;
+    }).join('');
+    searchResults.classList.add('visible');
+
+    // Position dropdown under the search input
+    const rect = searchInput.getBoundingClientRect();
+    searchResults.style.left = rect.left + 'px';
+    searchResults.style.width = Math.max(rect.width, 280) + 'px';
+
+    searchResults.querySelectorAll('.search-item').forEach(item => {
+      item.addEventListener('click', () => {
+        const name = item.dataset.name;
+        const node = graphData.nodes.find(n => n.name === name);
+        if (node && sidebar) {
+          let html = `<h3>${node.name}</h3>`;
+          if (node.meta) {
+            if (node.meta.file) html += `<div class="meta">\u{1F4C1} ${node.meta.file}</div>`;
+            if (node.meta.kind) html += `<div class="meta">\u{1F3F7} ${node.meta.kind}</div>`;
+            if (node.meta.functions && node.meta.functions.length) {
+              html += `<div class="fn-header">Functions (${node.meta.functions.length})</div>`;
+              html += '<ul class="fn-list">' + node.meta.functions.map(f => `<li>${f}</li>`).join('') + '</ul>';
+            }
+          }
+          sidebar.innerHTML = html;
+          sidebar.classList.add('visible');
+        }
+        searchResults.classList.remove('visible');
+        searchInput.value = '';
+      });
+    });
+  });
+
+  // Hide results when clicking outside
+  document.addEventListener('click', (e) => {
+    if (!searchInput.contains(e.target) && !searchResults.contains(e.target)) {
+      searchResults.classList.remove('visible');
+    }
+  });
+
+  // Hide results on Escape
+  searchInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      searchResults.classList.remove('visible');
+      searchInput.blur();
+    }
+  });
+}
+</script>
+</body>
+</html>
